@@ -296,3 +296,30 @@
 .invite-result .actions{margin-top:16px;flex-wrap:wrap}
 .invite-result textarea{font-size:14px;overflow-wrap:anywhere}
 .parent-invites{margin-top:18px}
+
+/* ID card: configured official address, identical screen and print geometry. */
+.barcode-card.portrait-card{grid-template-rows:21mm 5mm 17mm 30mm 5.6mm}
+.portrait-card .id-card-top{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:.5mm;padding:.8mm 1mm;min-width:0;min-height:0}
+.portrait-card .id-card-brand{display:flex;flex:0 0 auto;align-items:center;justify-content:center;gap:1.7mm;min-width:0}
+.portrait-card .club-logo.id-logo{width:9mm;height:9mm;flex:0 0 9mm}
+.portrait-card .id-club-name{font-size:10px;line-height:1.12;text-align:left;letter-spacing:.15px;max-width:34mm;overflow-wrap:anywhere}
+.portrait-card .id-club-name.id-club-long{font-size:8px;line-height:1.08}
+.portrait-card .id-club-address{font-size:8px;line-height:1.12;color:#fff;text-align:center;overflow-wrap:anywhere;white-space:normal;min-width:0}
+.portrait-card .id-club-address.id-address-long{font-size:7.3px;line-height:1.1}
+.portrait-card .id-club-address.id-address-very-long{font-size:6.8px;line-height:1.08}
+.portrait-card .id-ident{gap:.45mm;padding:.4mm .55mm}
+.portrait-card .id-person{font-size:15px}
+.portrait-card .id-person.long{font-size:12px}
+.portrait-card .id-person.longer{font-size:10.5px}
+.portrait-card .id-person.longest{font-size:9px}
+.portrait-card .id-branch,.portrait-card .id-class{font-size:8.3px}
+.portrait-card .id-qr canvas{width:26.5mm;height:26.5mm;min-width:26.5mm;max-width:26.5mm;max-height:26.5mm}
+.portrait-card .id-code{font-size:8.1px}
+.portrait-card .id-card-bottom{font-size:7.3px;gap:.2mm}
+.tr-volume-pending{margin:10px 0;padding:11px 13px;border:1px solid #e5cc91;border-radius:9px;background:#fff8e6;color:#76520c;font-size:13px;line-height:1.45}
+.tr-volume-pending b{display:block;margin-bottom:3px}
+@media print{
+ .portrait-card .club-logo.id-logo{width:9mm!important;height:9mm!important;flex-basis:9mm!important}
+ .portrait-card .id-qr canvas{width:26.5mm!important;height:26.5mm!important;max-width:26.5mm!important;max-height:26.5mm!important}
+ .portrait-card .id-card-top{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
