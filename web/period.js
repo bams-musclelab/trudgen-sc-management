@@ -79,7 +79,8 @@ function trPeriodForm(level='beginner',single=false){
  let b=db.branches.find(x=>x.active&&(branch==='all'||x.id===branch));if(!b)return toast('Pilih cabang aktif.',true);
  if(!TRAINING_LEVELS[level])level='beginner';trainingPeriodPreview=null;
  let start=dateNow(), mode=single?'single':'target',freq=single?1:2;
- let html='<section class="span2 tq-step"><h3>Tujuan latihan</h3><p>Pilih atau ketik tujuan. Teknik dapat digabung; zona utama bervariasi antar sesi.</p>'+
+ let html=field('Jenis program','<select id="tpMode" onchange="trPeriodMode()">'+trainingOptions({single:'Satu sesi — pilih tujuan sendiri',count:'Periode — jumlah sesi',target:'Periode — menuju kompetisi',end:'Periode — sampai tanggal akhir'},mode)+'</select>','span2')+
+ '<section class="span2 tq-step"><h3 id="tpGoalHeading">Tujuan latihan</h3><p id="tpGoalIntro"></p>'+
  '<textarea id="tpGoal" rows="2" maxlength="600" placeholder="Contoh: teknik gaya bebas dan threshold" aria-label="Tujuan latihan bebas"></textarea>'+trQuickGoalHTML(level)+'<small id="tpFocusHint" aria-live="polite"></small></section>'+
  field('Cabang','<select id="tpBranch" required onchange="trPeriodBranch()">'+branchOptions(b.id,false,true)+'</select>')+
  field('Tingkat','<select id="tpLevel" onchange="trPeriodLevel()">'+trainingOptions(TRAINING_LEVELS,level)+'</select>')+
@@ -90,12 +91,11 @@ function trPeriodForm(level='beginner',single=false){
  field('Panjang kolam','<select id="tpPool">'+[12,25,50,0].map(n=>'<option value="'+n+'" '+(n===25?'selected':'')+'>'+(n?n+' meter':'Area belajar')+'</option>').join('')+'</select>')+
  field('Durasi sesi','<select id="tpDuration">'+TR_GENERATOR_DURATIONS.map(n=>'<option value="'+n+'" '+(n===(level==='performance'?90:45)?'selected':'')+'>'+n+' menit</option>').join('')+'</select>')+
  '<section id="tpVolumeBox" class="span2 tq-step tq-volume"><h3>Volume latihan</h3><div class="tq-volume-row">'+
- field('Batas volume sesi (meter)','<input id="tpVolume" type="number" min="0" step="1" max="30000" placeholder="Isi meter yang sudah ditinjau">')+
+ field('Target total volume per sesi (meter)','<input id="tpVolume" type="number" min="0" step="1" max="30000" placeholder="Isi meter yang sudah ditinjau">')+
  '<div id="tpSpecialWrap">'+field('Cadangan blok zona khusus (opsional, meter)','<input id="tpSpecialVolume" type="number" min="0" step="1" max="30000" placeholder="Ditetapkan pelatih">')+'</div></div>'+
- '<small id="tpWeeklyHint"></small><details class="tq-optional"><summary>Pengaturan tambahan volume</summary>'+field('Batas sesi persiapan akhir / pemulihan (opsional, meter)','<input id="tpLightVolume" type="number" min="0" step="1" max="30000" placeholder="Bila sudah ditinjau">')+'</details>'+
- '<label class="tq-confirm"><input type="checkbox" id="tpConfirm"> Pelatih telah meninjau batas sesi dan mingguan berdasarkan kebiasaan, kesiapan dan pemulihan kelompok.</label><small>Cadangan blok khusus tidak menetapkan repetisi, pace atau jeda. Jika kosong, blok tersebut tetap untuk ditinjau.</small></section>'+
+ '<small id="tpWeeklyHint"></small><details class="tq-optional"><summary>Pengaturan tambahan volume</summary>'+field('Batas volume tapering / pemulihan (opsional, meter)','<input id="tpLightVolume" type="number" min="0" step="1" max="30000" placeholder="Bila sudah ditinjau">')+'</details>'+
+ '<label class="tq-confirm"><input type="checkbox" id="tpConfirm"> Pelatih telah meninjau batas sesi dan mingguan berdasarkan kebiasaan, kesiapan dan pemulihan kelompok.</label><small>Fokus zona khusus tetap berupa draf; dosis, pace dan jeda ditentukan pelatih.</small></section>'+
  '<section class="span2 tq-step"><h3>Jadwal latihan</h3><div class="tq-calendar">'+
- field('Jenis program','<select id="tpMode" onchange="trPeriodMode()">'+trainingOptions({single:'Satu sesi',count:'Jumlah sesi',target:'Sampai menjelang kompetisi',end:'Sampai tanggal akhir'},mode)+'</select>')+
  trPeriodField('tpStart','Tanggal mulai',start,'date','required')+
  '<div id="tpEndWrap">'+trPeriodField('tpEnd','Tanggal akhir (termasuk)',trDayAdd(start,27),'date','required')+'</div>'+
  '<div id="tpCountWrap">'+trPeriodField('tpCount','Jumlah sesi',single?1:8,'number','min="1" max="120" step="1"')+'</div>'+
@@ -105,8 +105,8 @@ function trPeriodForm(level='beginner',single=false){
  '<details class="span2 tq-optional"><summary>Judul dan variasi (opsional)</summary><div class="tq-calendar">'+field('Nama program',inp('title','','id="tpTitle" maxlength="120" placeholder="Otomatis berdasarkan tujuan"'))+
  field('Variasi sesi','<select id="tpVariation"><option value="rotate">Otomatis</option>'+trainingOptions(TR_GENERATOR_VARIATIONS,'')+'</select>')+'</div></details>'+
  '<div class="span2 tr-generate-bar tq-generate"><div><b>Susun program</b><small>Kalender dan struktur sesi dibuat sebagai draf. Hari kompetisi tidak dijadwalkan sebagai latihan.</small></div><button type="button" class="primary" onclick="trPeriodGenerate()">Generate Program</button></div>'+
- '<div class="span2" id="tpPreview">'+empty('Program belum dibuat.')+'</div>';
- form('Generator Program Latihan · V2.16',html,async()=>{
+ '<div class="span2 notice warn" id="tpError" role="alert" hidden></div><div class="span2" id="tpPreview">'+empty('Program belum dibuat.')+'</div>';
+ form('Generator Program Latihan · V2.16.2',html,async()=>{
   if(!trainingPeriodPreview)throw Error('Klik Generate Program terlebih dahulu.');
   let sig=JSON.stringify(trPeriodRead());if(sig!==trainingPeriodPreview.signature)throw Error('Parameter berubah. Generate ulang sebelum menyimpan.');
   const {period,sessions}=trainingPeriodPreview;
@@ -119,7 +119,7 @@ function trPeriodForm(level='beginner',single=false){
  $('dialog').querySelector('form').addEventListener('input',e=>{if(['tpGoal','tpTitle','tpVolume','tpLightVolume','tpSpecialVolume'].includes(e.target?.id))trQuickControls()});
  trPeriodMode();trQuickControls();
 }
-function trPeriodDirty(){if(trainingPeriodPreview){trainingPeriodPreview=null;let p=$('tpPreview');if(p)p.innerHTML=empty('Parameter berubah. Klik Generate Program untuk memperbarui kalender.');}}
+function trPeriodDirty(){let error=$('tpError');if(error){error.hidden=true;error.textContent=''}if(trainingPeriodPreview){trainingPeriodPreview=null;let p=$('tpPreview');if(p)p.innerHTML=empty('Parameter berubah. Klik Generate Program untuk memperbarui kalender.');}}
 function trPeriodBranch(){let level=$('tpLevel').value,b=$('tpBranch').value;$('tpPlan').innerHTML=trainingPlanOptions(b,level,'');$('tpCoach').innerHTML=trainingCoachOptions(b,'');trQuickControls();trPeriodDirty()}
 function trPeriodLevel(reset=true){let level=$('tpLevel').value;if(reset)trPeriodBranch();}
 function trPeriodMode(){
@@ -136,10 +136,10 @@ function trPeriodFrequency(){
  $('dialog').querySelectorAll('[name=tpDay]').forEach(c=>c.checked=choices[n].includes(Number(c.value)));$('tpDayHint').textContent='Pilih '+n+' hari; pola awal dapat diubah.';trPeriodDirty()
 }
 function trPeriodRead(){
- let v=id=>$(id).value,rawMode=v('tpMode'),single=rawMode==='single',mode=single?'count':rawMode,start=v('tpStart'),level=v('tpLevel'),typed=v('tpGoal').trim(),goals=trQuickGoalList(level,trQuickChecked(),typed);
- let weekdays=single?[trDayOf(start)]:Array.from($('dialog').querySelectorAll('[name=tpDay]:checked')).map(x=>Number(x.value)),goal=trQuickGoalText(goals,typed);
- let title=v('tpTitle').trim()||(goals.map(z=>TR_QUICK_GOALS[z]).join(' + ')||'Program latihan')+' · '+v('tpStroke');
- return {branch_id:v('tpBranch'),level,plan_id:v('tpPlan')||null,coach_id:v('tpCoach')||null,title:title.slice(0,120),goal,start_date:start,mode,end_date:mode==='end'?v('tpEnd'):null,target_date:mode==='target'?v('tpTarget'):null,planned_count:mode==='count'?(single?1:Number(v('tpCount'))):null,frequency:single?1:Number(v('tpFrequency')),weekdays,pool:Number(v('tpPool')),stroke:v('tpStroke'),duration:Number(v('tpDuration')),variation:v('tpVariation'),event:v('tpEvent')||'mixed',quick:{goals,typed,volume:level==='beginner'?0:Number(v('tpVolume')||0),light:level==='beginner'?0:Number(v('tpLightVolume')||0),special:level==='beginner'||$('tpSpecialVolume').disabled?0:Number(v('tpSpecialVolume')||0),confirmed:$('tpConfirm').checked}};
+ let v=id=>$(id).value,rawMode=v('tpMode'),single=rawMode==='single',mode=single?'count':rawMode,start=v('tpStart'),level=v('tpLevel'),typed=v('tpGoal').trim(),goals=single?trQuickGoalList(level,trQuickChecked(),typed):trQuickAutoGoals(level);
+ let weekdays=single?[trDayOf(start)]:Array.from($('dialog').querySelectorAll('[name=tpDay]:checked')).map(x=>Number(x.value)),goal=single?trQuickGoalText(goals,typed):('Periodisasi otomatis — fokus tiap fase ditinjau pelatih'+(typed?' — '+typed:'')).slice(0,800);
+ let title=v('tpTitle').trim()||((single?(goals.map(z=>TR_QUICK_GOALS[z]).join(' + ')||'Program latihan'):'Program periode otomatis')+' · '+v('tpStroke'));
+ return {branch_id:v('tpBranch'),level,plan_id:v('tpPlan')||null,coach_id:v('tpCoach')||null,title:title.slice(0,120),goal,start_date:start,mode,end_date:mode==='end'?v('tpEnd'):null,target_date:mode==='target'?v('tpTarget'):null,planned_count:mode==='count'?(single?1:Number(v('tpCount'))):null,frequency:single?1:Number(v('tpFrequency')),weekdays,pool:Number(v('tpPool')),stroke:v('tpStroke'),duration:Number(v('tpDuration')),variation:v('tpVariation'),event:v('tpEvent')||'mixed',quick:{goals,typed,auto:!single,manualSingle:single,volume:level==='beginner'?0:Number(v('tpVolume')||0),light:level==='beginner'?0:Number(v('tpLightVolume')||0),special:level==='beginner'||$('tpSpecialVolume').disabled?0:Number(v('tpSpecialVolume')||0),confirmed:$('tpConfirm').checked}};
 }
 function trPeriodBuild(input,data,id=U()){
  if(input.weekdays.length!==input.frequency)throw Error('Jumlah hari yang dicentang harus sama dengan frekuensi.');
@@ -163,13 +163,13 @@ function trPeriodBuild(input,data,id=U()){
  });
  trPeriodValidate(period,sessions,data);return {period,sessions,signature:JSON.stringify(input)};
 }
-function trPeriodGenerate(){try{
+function trPeriodGenerate(){try{let error=$('tpError');if(error){error.hidden=true;error.textContent=''}
  trainingPeriodPreview=trPeriodBuild(trPeriodRead(),db);
- let p=trainingPeriodPreview.period,ss=trainingPeriodPreview.sessions,selection=JSON.parse(trainingPeriodPreview.signature).quick?.goals||[],shown=new Set(ss.flatMap(s=>s.p_sets.map(r=>r.zone))),missing=selection.filter(z=>!shown.has(z));
+ let p=trainingPeriodPreview.period,ss=trainingPeriodPreview.sessions,selection=JSON.parse(trainingPeriodPreview.signature).quick?.goals||[],shown=new Set(ss.flatMap(s=>s.p_sets.map(r=>r.zone))),missing=JSON.parse(trainingPeriodPreview.signature).quick?.auto?[]:selection.filter(z=>!shown.has(z));
  $('tpPreview').innerHTML=(missing.length?'<div class="tr-volume-pending"><b>Fokus belum masuk kalender: '+esc(missing.map(z=>TR_QUICK_GOALS[z]).join(' · '))+'</b> Periksa pemilihan tujuan, fase dan jumlah sesi; kalender tidak memaksakan zona khusus pada setiap sesi.</div>':'')+trPeriodSummary(p,ss.map(trPeriodDraftRow),true)+
  '<div class="tp-preview-details" id="tpDetail"></div>';
  $('tpPreview').scrollIntoView({behavior:'smooth',block:'start'});
- }catch(e){trainingPeriodPreview=null;fail(e)}}
+ }catch(e){trainingPeriodPreview=null;let error=$('tpError');if(error){error.textContent=e.message||String(e);error.hidden=false;error.scrollIntoView?.({block:'nearest'})}else fail(e)}}
 function trPeriodDraftRow(s,i){return {id:'',series_no:i+1,session_date:s.p_date,title:s.p_title,focus:s.p_focus,phase:s.p_phase,level:s.p_level,status:'draft',sets:s.p_sets,generator_meta:s.p_generator,main_stroke:s.p_main_stroke,pool_length:s.p_pool,pb_records:[],notes:s.p_notes}}
 function trPeriodPreviewSession(i){let s=trainingPeriodPreview?.sessions[i];if(!s)return;let r=trPeriodDraftRow(s,i);$('tpDetail').innerHTML='<div class="card"><h3>'+esc(r.title)+' · '+dateFmt(r.session_date)+'</h3>'+trainingVolumeNotice(r)+(r.notes?'<p class="tr-smart-caption">'+esc(r.notes)+'</p>':'')+trainingCompactPlan(r)+trainingBudgetSummary(r)+trainingZoneSummary(r)+'<p class="muted">Volume rancangan: '+esc(trPeriodVolumeLabel([r]))+'. Setelah disimpan, pilih Edit untuk menyesuaikan dosis. Alokasi waktu meliputi istirahat dan umpan balik.</p></div>';$('tpDetail').scrollIntoView({behavior:'smooth',block:'start'})}
 function trPeriodRows(id){return db.training_sessions.filter(s=>s.series_id===id).sort((a,b)=>a.session_date.localeCompare(b.session_date)||a.series_no-b.series_no)}
@@ -222,19 +222,31 @@ function trQuickGoalList(level,checked,typed){
 function trQuickGoalHTML(level){
  return '<div class="tq-goal-grid" id="tpFocusGrid">'+TR_QUICK_KEYS.map(z=>'<label class="tq-goal"><input type="checkbox" name="tpFocus" value="'+z+'" '+(z==='TEK'?'checked':'')+(trainingZonesFor(level,'main').includes(z)?'':' disabled')+'><span>'+esc(TR_QUICK_GOALS[z])+'</span></label>').join('')+'</div>';
 }
+function trQuickAutoGoals(level){
+ return TR_QUICK_KEYS.filter(z=>trainingZonesFor(level,'main').includes(z));
+}
+function trQuickPhaseHint(level){
+ if(level==='beginner')return 'Pembentukan keterampilan: teknik, adaptasi dan pemulihan.';
+ let allowed=trQuickAutoGoals(level),labels=z=>z.filter(k=>allowed.includes(k)).map(k=>TR_QUICK_GOALS[k]).join(' · ');
+ return 'Fokus draf per fase: Persiapan umum — '+labels(['TEK','A1','A2'])+'; Persiapan khusus — '+labels(['A2','A3','AT','VO2'])+'; Pra pertandingan — '+labels(['SP','RP','TEK'])+'; Persiapan akhir — '+labels(['TEK','REC'])+'. Tidak semua kategori wajib digunakan. Dosis zona khusus belum ditetapkan; pelatih meninjau fase dan kesiapan.';
+}
 function trQuickChecked(){return Array.from($('dialog').querySelectorAll('[name=tpFocus]:checked:not(:disabled)')).map(x=>x.value)}
 function trQuickControls(){
- let lev=$('tpLevel').value,allowed=trainingZonesFor(lev,'main');
+ let lev=$('tpLevel').value,allowed=trainingZonesFor(lev,'main'),single=$('tpMode').value==='single';
+ $('tpFocusGrid').hidden=!single; $('tpFocusGrid').style&&($('tpFocusGrid').style.display=single?'':'none');
+ $('tpGoalHeading').textContent=single?'Pilih tujuan sesi':'Fokus periode otomatis';
+ $('tpGoalIntro').textContent=single?'Pilih satu zona utama; boleh digabung dengan Teknik.':'Zona tidak perlu dicentang. Fase dan rancangan fokus berubah sepanjang kalender. Isian teks hanya catatan tujuan.';
+ $('tpGoal').placeholder=single?'Contoh: teknik gaya bebas dan A1':'Opsional: tujuan kompetisi atau catatan pelatih';
  for(let el of $('dialog').querySelectorAll('[name=tpFocus]')){
   el.disabled=!allowed.includes(el.value);if(el.disabled)el.checked=false
  }
- let typed=$('tpGoal').value,goals=trQuickGoalList(lev,trQuickChecked(),typed),ignored=trQuickRecognize(typed).filter(z=>!allowed.includes(z));
- $('tpFocusHint').textContent=(goals.length?'Tujuan dipilih: '+goals.map(z=>TR_QUICK_GOALS[z]).join(' · '):'Pilih tujuan atau ketik kata kunci.')+(ignored.length?' · Tidak tersedia pada tingkat ini: '+ignored.join(', '):'');
+ let typed=$('tpGoal').value,goals=single?trQuickGoalList(lev,trQuickChecked(),typed):trQuickAutoGoals(lev),ignored=trQuickRecognize(typed).filter(z=>!allowed.includes(z));
+ $('tpFocusHint').textContent=single?((goals.length?'Tujuan dipilih: '+goals.map(z=>TR_QUICK_GOALS[z]).join(' · '):'Pilih tujuan atau ketik kata kunci.')+(ignored.length?' · Tidak tersedia pada tingkat ini: '+ignored.join(', '):'')):trQuickPhaseHint(lev);
  let beginner=lev==='beginner';
  $('tpVolumeBox').hidden=beginner;
  for(const id of ['tpVolume','tpLightVolume','tpSpecialVolume','tpConfirm'])$(id).disabled=beginner;
- $('tpSpecialWrap').hidden=beginner||!goals.some(z=>TRAINING_HIGH.includes(z));
- $('tpSpecialVolume').disabled=beginner||!goals.some(z=>TRAINING_HIGH.includes(z));
+ $('tpSpecialWrap').hidden=beginner||!single||!goals.some(z=>TRAINING_HIGH.includes(z));
+ $('tpSpecialVolume').disabled=beginner||!single||!goals.some(z=>TRAINING_HIGH.includes(z));
  let freq=$('tpMode').value==='single'?1:Number($('tpFrequency').value),v=Number($('tpVolume').value||0);
  $('tpWeeklyHint').textContent=!beginner&&v>0&&Number.isInteger(v)?'Batas minggu dari rencana ini: '+trainingFormatM(v*freq)+' ('+freq+' sesi). Pastikan sesuai riwayat dan kesiapan kelompok.':'Isi batas volume per sesi yang telah ditinjau; sistem tidak menentukan angka baku.';
  trPeriodDirty();
@@ -250,6 +262,7 @@ function trQuickCeilingFromNotes(notes){
 function trQuickValidate(input,goals){
  const q=input.quick||{};
  if(!Array.isArray(goals)||!goals.length||goals.some(z=>!TR_QUICK_KEYS.includes(z)||!trainingZonesFor(input.level,'main').includes(z)))throw Error('Pilih minimal satu tujuan yang sesuai tingkat.');
+ if(q.manualSingle&&goals.filter(z=>z!=='TEK').length>1)throw Error('Satu sesi: pilih satu zona utama. Teknik boleh digabung.');
  if(!TRAINING_MAIN_STROKES.includes(input.stroke)||!TR_GENERATOR_DURATIONS.includes(input.duration)||!TR_SMART_EVENTS[input.event]||![0,12,25,50].includes(input.pool))throw Error('Pilih parameter sesi yang valid.');
  if(input.level==='beginner')return;
  if(![12,25,50].includes(input.pool))throw Error('Pilih panjang kolam.');
@@ -263,6 +276,23 @@ function trQuickMainZone(input,range,i,week,usedHigh,count){
  let selected=input.quick.goals,phase=range.phase,allow=trainingGeneratorZones(input.level,phase);
  let primary=selected.filter(z=>z!=='TEK'&&z!=='REC'),short=count<4;
  let candidates;
+ if(input.quick.manualSingle)return primary[0]||(selected.includes('REC')?'REC':'TEK');
+ if(input.quick.auto){
+  if(input.level==='beginner')return 'TEK';
+  if(phase==='taper'||phase==='recovery')return 'REC';
+  let pos=i-range.from;
+  if(phase==='general')return ['A1','TEK','A2','A1'][pos%4];
+  let focus=phase==='specific'?['A3','AT','VO2']:['RP','SP'];
+  // Prefer event-relevant preview labels. No work dose is derived for these labels.
+  if(phase==='race'&&input.event==='sprint')focus=['SP','RP'];
+  focus=focus.filter(z=>allow.includes(z));
+  if(focus.length&&!usedHigh.has(week)){
+   let done=input.quick.autoFocusUsed||[];
+   let next=focus.find(z=>!done.includes(z))||focus[0];
+   return next;
+  }
+  return ['A1','TEK','A2'][pos%3];
+ }
  if(input.level==='beginner')return selected.includes('A1')?'A1':selected.includes('REC')?'REC':'TEK';
  if(phase==='taper'||phase==='recovery')return selected.includes('TEK')&&i!==range.to?'TEK':'REC';
  // In a longer period reserve specialized planning for later phases; do not create new high goals.
@@ -282,12 +312,12 @@ function trQuickBuild(input,data,id){
  trQuickValidate(input,goals);
  let cal=trPeriodSchedule(input);
  let period={id,branch_id:input.branch_id,level:input.level,title:input.title,goal:input.goal,start_date:input.start_date,end_date:cal.end_date,target_date:input.target_date,mode:input.mode,weekdays:input.weekdays,planned_count:cal.dates.length,auto_phase:true,phase_reviews:{}};
- let added=new Map(),usedHigh=new Set(),weekly=q.volume*input.frequency,scope={...input};
+ let added=new Map(),usedHigh=new Set(),focusUsed=[],weekly=q.volume*input.frequency,scope={...input};
  for(let prior of data.training_sessions||[]){if(prior.branch_id===scope.branch_id&&prior.level===scope.level&&(!prior.plan_id||!scope.plan_id||prior.plan_id===scope.plan_id)&&validISODate(prior.session_date)&&(TRAINING_HIGH.includes(prior.generator_meta?.energy)||prior.sets?.some(r=>TRAINING_HIGH.includes(r.zone))))usedHigh.add(trWeekStart(prior.session_date));}
  let sessions=cal.dates.map((date,index)=>{
   let i=index+1,range=trPhaseFor(input.level,cal.dates.length,i),phase=range.phase,week=trWeekStart(date);
-  let energy=trQuickMainZone(input,range,i,week,usedHigh,cal.dates.length),high=TRAINING_HIGH.includes(energy);
-  if(high)usedHigh.add(week);
+  let energy=trQuickMainZone({...input,quick:{...q,autoFocusUsed:focusUsed}},range,i,week,usedHigh,cal.dates.length),high=TRAINING_HIGH.includes(energy);
+  if(high){usedHigh.add(week);focusUsed.push(energy)}
   let variation=input.variation==='rotate'?['balanced','kick','pull','coordination'][index%4]:input.variation;
   let ceiling=input.level==='beginner'?0:phase==='taper'||phase==='recovery'?q.light:q.volume;
   let original=ceiling,volume={target:0,reviewed:0,special:0},reason='',prior=trSmartWeeklyUsed(data,scope,date),already=added.get(week)||0;
@@ -297,7 +327,7 @@ function trQuickBuild(input,data,id){
   }
   if(input.level==='beginner')reason='Fokus adaptasi dan teknik sesuai kesiapan.';
   else if(!ceiling&&!reason)reason='Batas persiapan akhir belum diisi; tinjau saat mendekati target.';
-  else if(high&&!q.special)reason='Batas sesi dicatat. Alokasi jarak dan dosis zona khusus perlu ditetapkan pelatih.';
+  else if(high&&(!q.special||q.auto))reason='Batas sesi dicatat. Fokus zona khusus adalah draf; pelatih menetapkan alokasi jarak dan dosis.';
   else if(ceiling){
    let special=high?q.special:0;
    if(special>=ceiling)reason='Cadangan blok khusus tidak sesuai batas sesi.';
