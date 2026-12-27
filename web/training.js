@@ -109,8 +109,8 @@ function trainingNum(v){if(v===null||v===undefined||v==='')return null;let n=Num
 function trainingSetDistance(r){let reps=trainingNum(r.reps),meters=trainingNum(r.distance);return reps&&meters?reps*meters:null}
 function trainingTotals(rows){let meters=0,minutes=0,missing=0,timed=0,stage={},zones={};for(let k of Object.keys(TRAINING_STAGES))stage[k]={meters:0,minutes:0,missing:0,timed:0};for(let r of rows||[]){let d=trainingSetDistance(r),t=trainingNum(r.minutes),s=stage[r.stage];if(!s)continue;if(d){meters+=d;s.meters+=d;zones[r.zone]=(zones[r.zone]||0)+d}if(t){minutes+=t;s.minutes+=t}if(!d&&t){timed++;s.timed++}if(!d&&!t){missing++;s.missing++}}return {meters,minutes,missing,timed,stage,zones}}
 function trainingFormatM(v){return Number(v||0).toLocaleString('id-ID')+' m'}
-function trainingNeedsVolume(p){return p?.level==='performance'&&!!p.generator_meta?.duration&&!p.generator_meta?.volume_target_m}
-function trainingVolumeNotice(p){if(!trainingNeedsVolume(p))return '';let t=trainingTotals(p.sets);return '<div class="tr-volume-pending"><b>Volume sesi prestasi belum ditetapkan</b>'+(t.meters?'Jarak '+trainingFormatM(t.meters)+' adalah dosis contoh lama, bukan target sesi. ':'')+'Masukkan target dan volume sesi sebanding yang telah ditinjau pelatih, lalu Generate Program. Durasi saja tidak menentukan jarak.</div>'}
+function trainingNeedsVolume(p){return ['advanced','performance'].includes(p?.level)&&!!p.generator_meta?.duration&&!p.generator_meta?.volume_target_m&&!(p.status==='ready'&&p.sets?.some(r=>trainingSetDistance(r)))}
+function trainingVolumeNotice(p){if(!trainingNeedsVolume(p))return '';let t=trainingTotals(p.sets);return '<div class="tr-volume-pending"><b>Volume sesi belum ditetapkan</b>'+(t.meters?'Jarak '+trainingFormatM(t.meters)+' adalah dosis contoh lama, bukan target sesi. ':'')+'Gunakan acuan volume kelompok yang ditinjau pelatih atau sesuaikan acuan fase. Durasi saja tidak menentukan jarak.</div>'}
 function trainingStatus(p){if(trainingNeedsVolume(p))return '<span class="pill amber">Target volume belum ditinjau</span>';return '<span class="pill '+(p.status==='ready'?'':'amber')+'">'+(p.status==='ready'?'Siap digunakan':'Draf')+'</span>'}
 function trainingZoneChip(z){return '<span class="training-zone zone-'+esc(z||'TEK')+'">'+esc(z||'—')+'</span>'}
 function trainingZoneLegend(level){let z=trainingZonesFor(level,'main');return '<div class="zone-legend">'+z.map(k=>'<div>'+trainingZoneChip(k)+'<strong>'+esc(TRAINING_ZONES[k].name)+'</strong><small>'+esc(TRAINING_ZONES[k].desc)+'</small></div>').join('')+'</div>'}
@@ -128,20 +128,21 @@ function trainingDraftNew(level,seed=null,duplicate=false){let b=seed?byId('bran
 function openTraining(id='',level='beginner',dup=false){
  let seed=id?byId('training_sessions',id):null;if(id&&!seed)return toast('Program tidak ditemukan.',true);
  level=seed?.level||level;let d=trainingDraftNew(level,seed,dup);if(!d)return toast('Pilih cabang aktif.',true);trainingDraft=d;
- let meta=d.generator_meta||{},energy=meta.energy||trainingGeneratorDefault(level,d.phase),duration=meta.duration||60,variation=meta.variation||'balanced';
- let fields=(seed?.series_id&&!dup?'<div class="span2 tr-coach-note">Periode: '+esc(byId('training_periods',seed.series_id)?.title||'Program periode')+' · Sesi '+seed.series_no+'. Perubahan hanya berlaku pada sesi ini. '+(trPeriodGate(byId('training_periods',seed.series_id),seed)?'':'Evaluasi fase sebelumnya diperlukan sebelum sesi siap.')+'</div>':'')+'<section class="span2 tr-config"><div class="tr-config-heading"><h3>Parameter program</h3><p>Isi identitas dan pilih fokus latihan. Untuk prestasi, generator menyusun dosis dari target volume yang ditinjau pelatih.</p></div><div class="tr-config-grid">'+
+ let meta=d.generator_meta||{},energy=meta.energy||trainingGeneratorDefault(level,d.phase),duration=meta.duration||(d.level==='performance'?90:60),variation=meta.variation||'balanced';
+ let fields=(seed?.series_id&&!dup?'<div class="span2 tr-coach-note">Periode: '+esc(byId('training_periods',seed.series_id)?.title||'Program periode')+' · Sesi '+seed.series_no+'. Perubahan hanya berlaku pada sesi ini. '+(trPeriodGate(byId('training_periods',seed.series_id),seed)?'':'Evaluasi fase sebelumnya diperlukan sebelum sesi siap.')+'</div>':'')+'<section class="span2 tr-config"><div class="tr-config-heading"><h3>Parameter program</h3><p>Isi identitas dan pilih fokus latihan. Acuan volume per fase dapat digunakan berulang oleh generator. Pilih dulu kelas dan parameter sesi.</p></div><div class="tr-config-grid">'+
  field('Cabang','<select id="trBranch" name="branch" required '+(d.id?'disabled':'')+' onchange="trainingChangeBranch(this.value)">'+branchOptions(d.branch_id,false,true)+'</select>')+
  field('Tingkat','<select id="trLevel" name="level" required onchange="trainingGeneratorLevelChanged(this.value)">'+trainingOptions(TRAINING_LEVELS,d.level)+'</select>')+
- field('Kelas / kelompok','<select id="trPlan" name="plan">'+trainingPlanOptions(d.branch_id,d.level,d.plan_id)+'</select>')+
+ field('Kelas / kelompok','<select id="trPlan" name="plan" onchange="trSmartScopeChanged(&quot;tr&quot;)">'+trainingPlanOptions(d.branch_id,d.level,d.plan_id)+'</select>')+
  field('Pelatih','<select id="trCoach" name="coach">'+trainingCoachOptions(d.branch_id,d.coach_id)+'</select>')+
- field('Tanggal sesi',inp('date',d.session_date,'id="trDate" type="date" required'))+
+ field('Tanggal sesi',inp('date',d.session_date,'id="trDate" type="date" required onchange="trainingBudgetChanged()"'))+
  field('Panjang kolam','<select id="trPool" name="pool" onchange="trainingGeneratorConfigChanged()">'+[12,25,50,0].map(n=>'<option value="'+n+'" '+(d.pool_length===n?'selected':'')+'>'+(n?n+' meter':'Area belajar')+'</option>').join('')+'</select>')+
  field('Durasi rencana sesi','<select id="trDuration" onchange="trainingGeneratorConfigChanged()">'+TR_GENERATOR_DURATIONS.map(n=>'<option value="'+n+'" '+(duration===n?'selected':'')+'>'+n+' menit</option>').join('')+'</select>')+
  field('Fase pembinaan','<select id="trPhase" name="phase" onchange="trainingGeneratorConfigChanged()">'+trainingOptions(TRAINING_PHASES,d.phase)+'</select>')+
+ field('Spesialisasi nomor','<select id="trEvent" onchange="trSmartScopeChanged(&quot;tr&quot;)">'+trainingOptions(TR_SMART_EVENTS,trSmartEventFromNotes(d.notes))+'</select>')+
  field('Fokus gaya Main Set','<select id="trMainStroke" name="main_stroke" onchange="trainingGeneratorConfigChanged()">'+trainingOptions(Object.fromEntries(TRAINING_MAIN_STROKES.map(x=>[x,x])),d.main_stroke)+'</select>')+
  field('Fokus zona / sistem energi','<select id="trEnergy" onchange="trainingGeneratorConfigChanged()">'+trainingGeneratorZoneOptions(d.level,d.phase,energy)+'</select>')+
  field('Variasi drill','<select id="trVariation" onchange="trainingGeneratorConfigChanged()">'+trainingOptions(TR_GENERATOR_VARIATIONS,variation)+'</select>')+
- '</div><div id="trBudget">'+trainingBudgetFields(d)+'</div><div id="trPB">'+trainingPBHTML()+'</div><div class="tr-generate-bar"><div><b>Susun sesi otomatis</b><small>Durasi mencakup instruksi, jeda dan aktivitas. PB adalah referensi; target volume tidak ditentukan dari PB atau durasi saja.</small></div><button class="primary" type="button" onclick="trainingGenerateFromForm()">Generate Program</button></div></section>'+
+ '</div><div id="trSmart"></div><div id="trBudget">'+trainingBudgetFields(d)+'</div><div id="trPB">'+trainingPBHTML()+'</div><div class="tr-generate-bar"><div><b>Susun sesi otomatis</b><small>Durasi mencakup instruksi, jeda dan aktivitas. PB adalah referensi; target volume tidak ditentukan dari PB atau durasi saja.</small></div><button class="primary" type="button" onclick="trainingGenerateFromForm()">Generate Program</button></div></section>'+
  '<section class="span2 tr-output"><div class="tr-config-heading"><h3>Rancangan latihan</h3><p id="trConfigNotice"></p></div><div id="trTotals"></div><div id="trPreview">'+trainingCompactPlan(d)+'</div><details id="trDetail"><summary>Edit rincian latihan</summary><div id="trRows">'+trainingRowsHTML()+'</div></details>'+
  '<details class="tr-templates"><summary>Alternatif: gunakan template lama</summary><div class="training-template-picker">'+field('Template sesi','<select id="trTemplate">'+trainingTemplateOptions(d.level,trainingDefaultTemplate(d.level))+'</select>')+'<button class="small" type="button" onclick="trainingGeneratorManualTemplate()">Muat template</button></div></details></section>'+
  field('Judul program',inp('title',seed?d.title:'','id="trTitle" required maxlength="120" placeholder="Diisi oleh generator"'),'span2')+
@@ -156,9 +157,9 @@ function openTraining(id='',level='beginner',dup=false){
   let obj={p_id:trainingDraft.id,p_branch:trainingDraft.branch_id,p_plan:f.get('plan')||null,p_coach:f.get('coach')||null,p_level:f.get('level'),p_date:f.get('date'),p_pool:Number(f.get('pool')),p_title:f.get('title').trim(),p_goal:f.get('goal').trim(),p_focus:f.get('focus').trim(),p_phase:f.get('phase'),p_main_stroke:trainingDraft.main_stroke,p_pb:cleanTrainingPB(trainingDraft),p_sets:cleanTrainingSets(trainingDraft.sets),p_notes:f.get('notes').trim(),p_status:f.get('status'),p_generator:trainingDraft.generator_meta||{}};
   validateTrainingPayload(obj,db);if(seed?.series_id&&!dup&&obj.p_status==='ready'&&!trPeriodGate(byId('training_periods',seed.series_id),seed))throw Error('Evaluasi fase sebelumnya belum disetujui.');await rpc('save_training_session_v210',obj);month=months(obj.p_date);trainingFilter='all';trainingDraft=null;
  },'Simpan program');
- $('dialog').classList?.add('training-modal');trainingRefreshBudgetHint();trainingUpdateTotals();
+ $('dialog').classList?.add('training-modal');trSmartRender('tr');trainingRefreshBudgetHint();trainingUpdateTotals();
 }
-function trainingChangeBranch(v){if(!trainingDraft||trainingDraft.id||!v)return;trainingDraft.branch_id=v;$('trPlan').innerHTML=trainingPlanOptions(v,trainingDraft.level,'');$('trCoach').innerHTML=trainingCoachOptions(v,'')}
+function trainingChangeBranch(v){if(!trainingDraft||trainingDraft.id||!v)return;trainingDraft.branch_id=v;$('trPlan').innerHTML=trainingPlanOptions(v,trainingDraft.level,'');$('trCoach').innerHTML=trainingCoachOptions(v,'');trSmartScopeChanged('tr')}
 function trainingChangeLevel(v){if(!trainingDraft||!TRAINING_LEVELS[v]||v===trainingDraft.level)return;if(!confirm('Ubah tingkat? Susunan set akan diisi ulang dengan template tingkat baru.')){$('trLevel').value=trainingDraft.level;return}trainingDraft.level=v;if(v==='beginner')trainingDraft.pb_records=[];trainingRenderPB();$('trPlan').innerHTML=trainingPlanOptions(trainingDraft.branch_id,v,'');$('trTemplate').innerHTML=trainingTemplateOptions(v,trainingDefaultTemplate(v));trainingApplyTemplate(true)}
 function trainingApplyTemplate(force=false){if(!trainingDraft)return false;let k=$('trTemplate').value,t=TRAINING_TEMPLATES[k];if(!t||t.level!==trainingDraft.level)return false;if(!force&&!confirm('Ganti susunan set, judul, tujuan, fokus, dan fase dengan template ini?'))return false;
  let data=trainingTemplateData(k,Number($('trPool').value));trainingDraft.sets=data.sets;trainingDraft.pool_length=Number($('trPool').value);if(trainingDraft.level!=='beginner'&&trainingDraft.main_stroke!=='Campuran')trainingFocusRows(true);$('trTitle').value=data.title;$('trGoal').value=data.goal;$('trFocus').value=data.focus;$('trPhase').value=data.phase;trainingDraft.phase=data.phase;trainingRenderRows();return true}
@@ -191,7 +192,7 @@ function trainingRowsHTML(){let d=trainingDraft;if(!d)return '';return Object.ke
 function trainingUpdateTotals(){let d=trainingDraft,el=$('trTotals');if(!d||!el)return;let t=trainingTotals(d.sets),plan=d.generator_meta?.duration;
  el.innerHTML=d.sets.length?'<div class="training-total"><div><small>'+(trainingNeedsVolume(d)?'Volume sesi':'Volume terukur')+'</small><strong>'+(trainingNeedsVolume(d)?'Belum ditetapkan':trainingFormatM(t.meters))+'</strong></div><div><small>Alokasi waktu</small><strong>'+t.minutes+' menit</strong></div><div><small>Dosis belum diisi</small><strong>'+t.missing+'</strong></div></div>':'';
  let msg=$('trConfigNotice');if(msg)msg.textContent=d.configDirty?'Parameter telah berubah. Klik Generate Program untuk menyusun ulang.':plan&&t.minutes!==plan?'Alokasi waktu sekarang '+t.minutes+' menit, berbeda dari rencana '+plan+' menit. Tinjau kembali.':d.sets.length?'Tinjau tabel ringkas. Gunakan Edit rincian latihan bila perlu mengubah dosis, target atau interval.':'Klik Generate Program untuk menampilkan hasil.';
- let preview=$('trPreview');if(preview)preview.innerHTML=trainingVolumeNotice(d)+trainingCompactPlan(d)+(d.sets.length?trainingBudgetSummary(d)+trainingZoneSummary(d):'');
+ let preview=$('trPreview');if(preview)preview.innerHTML=trainingVolumeNotice(d)+(d.smartReason?'<div class="tr-smart-caption">'+esc(d.smartReason)+'</div>':'')+trainingCompactPlan(d)+(d.sets.length?trainingBudgetSummary(d)+trainingZoneSummary(d):'');
  d.sets.forEach((r,i)=>{let e=$('trVolume'+i);if(e)e.textContent=trainingSetDistance(r)?'Jarak: '+trainingFormatM(trainingSetDistance(r)):trainingNum(r.minutes)?'Aktivitas berbasis waktu':'Dosis belum ditetapkan';let p=$('trPace'+i);if(p)p.innerHTML=trainingPreview(r,d)})
 }
 function cleanTrainingSets(list){return Object.keys(TRAINING_STAGES).flatMap(st=>list.filter(r=>r.stage===st).map(r=>({stage:st,activity:String(r.activity||'').trim(),stroke:String(r.stroke||'').trim(),zone:r.zone,reps:trainingNum(r.reps),distance:trainingNum(r.distance),minutes:trainingNum(r.minutes),interval:String(r.interval||'').trim(),target:String(r.target||'').trim(),cue:String(r.cue||'').trim(),pattern:r.pattern||'technique',mode:r.mode||'ready',target_time_cs:parseSwimTime(r.target_time_raw??(r.target_time_cs?formatSwimTime(r.target_time_cs):'')),rest_seconds:['rest','sendoff'].includes(r.mode)?trainingNum(r.rest_seconds):null,sendoff_seconds:r.mode==='manual'?trainingNum(r.sendoff_seconds):null,rpe_target:trainingRPE(r.rpe_target),rpe_actual:trainingRPE(r.rpe_actual),hr_observed:trainingNum(r.hr_observed)})))}
@@ -210,14 +211,14 @@ function validateTrainingPayload(a,d){
   validateTrainingTiming(r,a.p_status);trainingValidateIntensity(r);if(a.p_status==='ready'&&TRAINING_HIGH.includes(r.zone)&&a.p_generator?.duration&&!trainingSetDistance(r))throw Error('Rincikan repetisi dan jarak zona khusus terlebih dahulu.');
   if(a.p_status==='ready'&&TRAINING_HIGH.includes(r.zone)&&(!(r.target||r.target_time_cs)||!trainingHasInterval(r)))throw Error('Set '+r.zone+' membutuhkan target dan interval yang ditetapkan pelatih.');
  }
- if(a.p_status==='ready'&&trainingNeedsVolume({level:a.p_level,generator_meta:a.p_generator}))throw Error('Tetapkan target volume prestasi yang ditinjau pelatih dan Generate Program sebelum menandai siap digunakan.');
+ if(a.p_status==='ready'&&trainingNeedsVolume({level:a.p_level,generator_meta:a.p_generator}))throw Error('Tetapkan acuan volume yang ditinjau pelatih dan Generate Program sebelum menandai siap digunakan.');
  trainingValidateBudgetReady(a);
 }
 function trainingDoc(p){
  let t=trainingTotals(p.sets),zoneKeys=Object.keys(t.zones).filter(z=>t.zones[z]>0);
  return '<div class="training-doc"><div class="training-doc-hero"><div><small>RENCANA SESI LATIHAN</small><h2>'+esc(p.title)+'</h2><p>'+esc(p.goal||'Tujuan belum diisi')+'</p></div>'+trainingStatus(p)+'</div><div class="doc-meta training-meta">'+[...(p.series_id?[['Periode',byId('training_periods',p.series_id)?.title||'Program periode'],['Nomor sesi','Sesi '+p.series_no]]:[]),['Tanggal',dateFmt(p.session_date)],['Cabang',bname(p.branch_id)],['Kelas / kelompok',p.plan_name||TRAINING_LEVELS[p.level]],['Pelatih',p.coach_name||'Belum ditetapkan'],['Fase',TRAINING_PHASES[p.phase]],['Panjang kolam',p.pool_length?p.pool_length+' m':'Area belajar / lainnya'],['Fokus',p.focus||'—'],['Fokus gaya Main Set',p.main_stroke||'Campuran'],['Rencana durasi',p.generator_meta?.duration?p.generator_meta.duration+' menit':'—'],['Zona fokus',p.generator_meta?.energy||'—']].map(([k,v])=>'<div><small>'+esc(k)+'</small><strong>'+esc(v)+'</strong></div>').join('')+'</div>'+trainingPBPrint(p)+trainingVolumeNotice(p)+trainingBudgetSummary(p)+
  '<div class="training-total"><div><small>'+(trainingNeedsVolume(p)?'Volume sesi':'Jarak terukur')+'</small><strong>'+(trainingNeedsVolume(p)?'Belum ditetapkan':trainingFormatM(t.meters))+'</strong></div><div><small>Alokasi waktu tercatat</small><strong>'+t.minutes+' menit</strong></div><div><small>Dosis belum ditetapkan</small><strong>'+t.missing+' set</strong></div></div><p class="subtle">'+(p.status==='draft'?'DRAF — perlu tinjauan pelatih sebelum digunakan. ':'')+'Alokasi waktu mencakup kegiatan, instruksi dan jeda; bukan perkiraan waktu renang aktif. '+t.timed+' set berbasis menit tanpa jarak.</p>'+
- Object.keys(TRAINING_STAGES).map((st,n)=>{let rows=p.sets.filter(r=>r.stage===st);return '<section class="training-print-stage stage-'+st+'"><div class="stage-title"><h3>'+esc(TRAINING_STAGES[st])+'</h3><strong>'+trainingFormatM(t.stage[st].meters)+' · '+t.stage[st].minutes+' menit</strong></div><div class="table-wrap"><table class="table training-print-table"><thead><tr><th>Latihan / teknik</th><th>Dosis / jarak</th><th>Zona / intensitas</th><th>Jeda & target</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td><strong>'+(st==='main'?'Set '+(i+1)+' · ':'')+esc(r.activity)+'</strong><small>'+esc(r.stroke||'')+'</small>'+(r.cue?'<small class="training-cue">Cue: '+esc(r.cue)+'</small>':'')+'</td><td>'+trainingDose(r)+(trainingSetDistance(r)?'<small>'+trainingFormatM(trainingSetDistance(r))+'</small>':'')+'</td><td>'+trainingZoneChip(r.zone)+trainingIntensityHTML(r)+'</td><td>'+esc(TRAINING_PATTERNS[r.pattern]||'—')+'<small>'+esc(trainingTimingLabel(r))+'</small>'+(r.interval?'<small>'+esc(r.interval)+'</small>':'')+(r.target_time_cs?'<small>Target: '+formatSwimTime(r.target_time_cs)+'</small>':'')+(r.target?'<small>Target: '+esc(r.target)+'</small>':'')+trainingPBSetPrint(r,p)+'</td></tr>').join('')+'</tbody></table></div></section>'}).join('')+
+ Object.keys(TRAINING_STAGES).map((st,n)=>{let rows=p.sets.filter(r=>r.stage===st);return '<section class="training-print-stage stage-'+st+'"><div class="stage-title"><h3>'+esc(TRAINING_STAGES[st])+'</h3><strong>'+(trainingNeedsVolume(p)?'Volume belum ditetapkan':trainingFormatM(t.stage[st].meters))+' · '+t.stage[st].minutes+' menit</strong></div><div class="table-wrap"><table class="table training-print-table"><thead><tr><th>Latihan / teknik</th><th>Dosis / jarak</th><th>Zona / intensitas</th><th>Jeda & target</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td><strong>'+(st==='main'?'Set '+(i+1)+' · ':'')+esc(r.activity)+'</strong><small>'+esc(r.stroke||'')+'</small>'+(r.cue?'<small class="training-cue">Cue: '+esc(r.cue)+'</small>':'')+'</td><td>'+trainingDose(r)+(trainingSetDistance(r)?'<small>'+trainingFormatM(trainingSetDistance(r))+'</small>':'')+'</td><td>'+trainingZoneChip(r.zone)+trainingIntensityHTML(r)+'</td><td>'+esc(TRAINING_PATTERNS[r.pattern]||'—')+'<small>'+esc(trainingTimingLabel(r))+'</small>'+(r.interval?'<small>'+esc(r.interval)+'</small>':'')+(r.target_time_cs?'<small>Target: '+formatSwimTime(r.target_time_cs)+'</small>':'')+(r.target?'<small>Target: '+esc(r.target)+'</small>':'')+trainingPBSetPrint(r,p)+'</td></tr>').join('')+'</tbody></table></div></section>'}).join('')+
  trainingZoneSummary(p)+
  '<div class="training-note"><h3>Catatan pelatih / evaluasi</h3><p>'+esc(p.notes||'—')+'</p><small>'+esc(TRAINING_SAFETY)+'</small></div><div class="signatures"><div><small>Disusun / ditinjau pelatih</small><div class="sign-space"></div><b>'+esc(p.coach_name||'________________')+'</b></div><div><small>Pengelola / penanggung jawab</small><div class="sign-space"></div><b>________________</b></div></div></div>';
 }
@@ -269,7 +270,7 @@ function trainingGeneratorZones(level,phase){
  let z=trainingZonesFor(level,'main');if(phase==='recovery'||phase==='taper'||phase==='skill')z=z.filter(k=>['TEK','REC','A1'].includes(k));return z;
 }
 function trainingGeneratorZoneOptions(level,phase,chosen){return trainingOptions(Object.fromEntries(trainingGeneratorZones(level,phase).map(k=>[k,k+' · '+TRAINING_ZONES[k].name])),chosen)}
-function trainingGeneratorDefault(level,phase){let z=trainingGeneratorZones(level,phase);return z.includes('A2')?'A2':z.includes('TEK')?'TEK':z[0]}
+function trainingGeneratorDefault(level,phase){let z=trainingGeneratorZones(level,phase);let preferred={general:'A1',specific:'A2',race:'TEK',taper:'REC',recovery:'REC',skill:'TEK'}[phase];return z.includes(preferred)?preferred:z.includes('TEK')?'TEK':z[0]}
 function trainingAllocMinutes(total,rows){
  let groups=Object.keys(TRAINING_STAGES).map(s=>rows.filter(r=>r.stage===s));
  let w=Math.round(total*.2),c=Math.round(total*.2),alloc=[w,total-w-c,c];
@@ -308,7 +309,7 @@ function trainingGeneratePlan(input){
  let meta={duration,energy,variation},vol=input.volume||{target:0,reviewed:0,special:0};
  trainingBudgetValid(vol,level,pool,energy);
  if(vol.target){meta.volume_target_m=vol.target;meta.volume_reviewed_m=vol.reviewed;meta.volume_special_m=vol.special||0;trainingAllocateBudget(rows,meta,pool,level,energy)}
- else if(level==='performance'){
+ else if(level!=='beginner'){
   // A period without a coach-reviewed volume is a calendar scaffold, not a prescribed workout.
   for(let r of rows){if(r.stroke!=='Di darat'){r.reps=null;r.distance=null;r.rest_seconds=null;r.mode='ready';r.cue=(r.cue+' Volume dan interval perlu ditetapkan pelatih.').slice(0,300)}}
  }
@@ -316,13 +317,17 @@ function trainingGeneratePlan(input){
  return {title:(TRAINING_LEVELS[level]+' · '+n+' · '+g).slice(0,120),focus:(g+' · '+energy+' · '+TR_GENERATOR_VARIATIONS[variation]).slice(0,120),goal:'Mengembangkan '+n.toLowerCase()+' melalui '+g+' pada fase '+TRAINING_PHASES[phase].toLowerCase()+'. Utamakan penguasaan teknik, kesiapan dan pemulihan.'+(high?' Blok khusus hanya digunakan setelah evaluasi dan penetapan dosis oleh pelatih.':''),sets:rows,meta};
 }
 function trainingGeneratorMetaValid(meta,level,phase,pool){if(!meta||typeof meta!=='object'||Array.isArray(meta))throw Error('Data generator tidak valid.');if(!Object.keys(meta).length)return;let keys=Object.keys(meta),allowed=['duration','energy','variation','volume_target_m','volume_reviewed_m','volume_special_m'];if(!TR_GENERATOR_DURATIONS.includes(meta.duration)||!trainingGeneratorZones(level,phase).includes(meta.energy)||!TR_GENERATOR_VARIATIONS[meta.variation]||![3,6].includes(keys.length)||keys.some(k=>!allowed.includes(k)))throw Error('Parameter generator tidak valid.');if(keys.length===6){if(!Number.isInteger(meta.volume_target_m)||meta.volume_target_m<=0||!Number.isInteger(meta.volume_reviewed_m)||!Number.isInteger(meta.volume_special_m))throw Error('Volume generator tidak valid.');trainingBudgetValid({target:meta.volume_target_m,reviewed:meta.volume_reviewed_m,special:meta.volume_special_m},level,pool,meta.energy)}}
-function trainingGeneratorConfigChanged(){let d=trainingDraft;if(!d)return;d.pool_length=Number($('trPool').value);d.main_stroke=$('trMainStroke').value;d.phase=$('trPhase').value;let e=$('trEnergy'),old=e.value,z=trainingGeneratorZones(d.level,d.phase);e.innerHTML=trainingGeneratorZoneOptions(d.level,d.phase,z.includes(old)?old:trainingGeneratorDefault(d.level,d.phase));d.configDirty=!!d.sets.length;trainingSetDraftStatus();trainingRefreshBudgetHint();trainingRenderPB();trainingUpdateTotals()}
+function trainingGeneratorConfigChanged(){let d=trainingDraft;if(!d)return;let oldPhase=d.phase;d.pool_length=Number($('trPool').value);d.main_stroke=$('trMainStroke').value;d.phase=$('trPhase').value;let e=$('trEnergy'),old=e.value,z=trainingGeneratorZones(d.level,d.phase);e.innerHTML=trainingGeneratorZoneOptions(d.level,d.phase,oldPhase===d.phase&&z.includes(old)?old:trainingGeneratorDefault(d.level,d.phase));trSmartRenderIfChanged('tr');d.configDirty=!!d.sets.length;trainingSetDraftStatus();trainingRefreshBudgetHint();trainingRenderPB();trainingUpdateTotals()}
 function trainingSetDraftStatus(){let sel=$('dialog')?.querySelector?.('[name=status]');if(sel)sel.value='draft'}
 function trainingGeneratorLevelChanged(v){let d=trainingDraft;if(!d||!TRAINING_LEVELS[v]||v===d.level)return;if(d.sets.length&&!confirm('Ubah tingkat dan buat ulang rancangan latihan?')){$('trLevel').value=d.level;return}d.level=v;d.sets=[];d.generator_meta={};d.configDirty=false;let budget=$('trBudget');if(budget)budget.innerHTML=trainingBudgetFields(d);if(v==='beginner')d.pb_records=[];$('trPlan').innerHTML=trainingPlanOptions(d.branch_id,v,'');$('trPhase').value=v==='beginner'?'skill':'general';$('trEnergy').innerHTML=trainingGeneratorZoneOptions(v,$('trPhase').value,trainingGeneratorDefault(v,$('trPhase').value));$('trTemplate').innerHTML=trainingTemplateOptions(v,trainingDefaultTemplate(v));trainingGeneratorConfigChanged();trainingRenderRows()}
 function trainingGenerateFromForm(force=false){let d=trainingDraft;if(!d)return;if(d.sets.length&&!force&&!confirm('Buat ulang program dari parameter ini? Rincian yang sudah diedit akan diganti.'))return;try{
  let p={level:d.level,pool:Number($('trPool').value),phase:$('trPhase').value,energy:$('trEnergy').value,stroke:$('trMainStroke').value,variation:$('trVariation').value,duration:Number($('trDuration').value),volume:d.level==='beginner'?{target:0,reviewed:0,special:0}:{target:Number($('trVolumeTarget')?.value||0),reviewed:Number($('trVolumeReviewed')?.value||0),special:TRAINING_HIGH.includes($('trEnergy').value)?Number($('trVolumeSpecial')?.value||0):0}};
- if(d.level==='performance'&&!p.volume.target)throw Error('Isi Target volume prestasi dan Volume sesi pembanding yang telah ditinjau pelatih terlebih dahulu. Angka contoh tidak digunakan sebagai volume sesi.');
- validateTrainingPB(cleanTrainingPB(d),d.level);let data=trainingGeneratePlan(p);
+ let scope=trSmartScope('tr'),reason='',manual=$('trAutoManual')?.checked;
+ if(d.level!=='beginner'&&!manual){let picked=trSmartPick(scope,trSmartLoad(scope),p.phase,p.energy,$('trDate').value,db,0,d.id||'');p.volume=picked.volume;reason=picked.reason;}
+ if(d.level!=='beginner'&&manual)reason='Acuan manual untuk sesi ini, ditinjau pelatih.';
+ validateTrainingPB(cleanTrainingPB(d),d.level);let smart=trSmartSafeGenerate(p),data=smart.gen;
+ if(smart.reason)reason=smart.reason;d.smartReason=reason;
+ let note=$('dialog').querySelector('[name=notes]');if(note){let keep=note.value.split('\n').filter(x=>!x.startsWith('Sumber V2.15: ')&&!x.startsWith('Spesialisasi: ')).join('\n').trim();note.value=(('Spesialisasi: '+TR_SMART_EVENTS[scope.event]+'.\n'+(reason?'Sumber V2.15: '+reason+'\n':'')+keep).trim()).slice(0,1500)}
  d.pool_length=p.pool;d.phase=p.phase;d.main_stroke=p.stroke;d.generator_meta=data.meta;d.sets=data.sets;d.configDirty=false;
  $('trTitle').value=data.title;$('trGoal').value=data.goal;$('trFocus').value=data.focus;trainingSetDraftStatus();
  let detail=$('trDetail');if(detail)detail.open=false;
@@ -379,18 +384,129 @@ function trainingAllocateBudget(rows,meta,pool,level,energy){
 function trainingBudgetFields(d){
  let m=trainingBudgetValues(d.generator_meta),disabled=d.level==='beginner';
  if(disabled)return '<div class="tr-volume-box"><b>Volume pemula</b><p>Fokus alokasi waktu, adaptasi dan jarak pendek yang sesuai kesiapan; volume terukur tetap dihitung otomatis.</p></div>';
- return '<div class="tr-volume-box"><div class="tr-config-heading"><h3>Volume rencana sesi</h3><p>Isi volume target yang sudah diputuskan pelatih dan catatan volume sesi sebanding yang telah dijalani atlet/kelompok. Durasi sesi tidak otomatis menaikkan beban. Tidak ada progres beban otomatis.</p></div><div class="tr-volume-grid">'+
- field(d.level==='performance'?'Target volume prestasi (meter, wajib)':'Target volume (meter, opsional)','<input id="trVolumeTarget" type="number" min="0" step="1" max="30000" placeholder="Isi target yang ditinjau" value="'+(m.target||'')+'" oninput="trainingBudgetChanged()">')+
+ return '<details class="tr-volume-box" '+(m.target?'open':'')+'><summary>Alternatif: masukkan volume khusus untuk sesi ini</summary><label class="tr-smart-check"><input id="trAutoManual" type="checkbox" '+(m.target?'checked':'')+' onchange="trainingBudgetChanged()"> Gunakan acuan manual sesi ini (bukan acuan fase tersimpan)</label><p>Gunakan hanya jika perlu meninjau ulang dosis sesi. Angka sebelumnya tetap tersedia saat mengedit.</p><div class="tr-volume-grid">'+
+ field(d.level==='performance'?'Target volume prestasi (meter)':'Target volume (meter, opsional)','<input id="trVolumeTarget" type="number" min="0" step="1" max="30000" placeholder="Isi target yang ditinjau" value="'+(m.target||'')+'" oninput="trainingBudgetChanged()">')+
  field('Volume sesi pembanding (meter)','<input id="trVolumeReviewed" type="number" min="0" step="1" max="30000" placeholder="Catatan sesi sebanding" value="'+(m.reviewed||'')+'" oninput="trainingBudgetChanged()">')+
- '<div id="trSpecialWrap">'+field('Cadangan zona khusus (meter)','<input id="trVolumeSpecial" type="number" min="0" step="1" max="30000" placeholder="Dosis akan dirinci pelatih" value="'+(m.special||'')+'" oninput="trainingBudgetChanged()">')+'</div></div><small id="trBudgetHint"></small></div>';
+ '<div id="trSpecialWrap">'+field('Cadangan zona khusus (meter)','<input id="trVolumeSpecial" type="number" min="0" step="1" max="30000" placeholder="Dosis akan dirinci pelatih" value="'+(m.special||'')+'" oninput="trainingBudgetChanged()">')+'</div></div><small id="trBudgetHint"></small></details>';
 }
 function trainingBudgetChanged(){let d=trainingDraft;if(!d)return;d.configDirty=!!d.sets.length;trainingSetDraftStatus();trainingRefreshBudgetHint();trainingUpdateTotals()}
 function trainingRefreshBudgetHint(){let h=$('trBudgetHint'),w=$('trSpecialWrap'),energy=$('trEnergy')?.value;if(w)w.hidden=!TRAINING_HIGH.includes(energy);if(!h)return;
+ if(!$('trAutoManual')?.checked){h.textContent='Mode otomatis: volume menggunakan acuan fase apabila tersedia; jika tidak tersedia, sesi tetap draf.';return;}
  let target=Number($('trVolumeTarget')?.value||0),base=Number($('trVolumeReviewed')?.value||0),special=TRAINING_HIGH.includes(energy)?Number($('trVolumeSpecial')?.value||0):0;
- h.textContent=!target?(trainingDraft?.level==='performance'?'Prestasi: isi target dan pembanding untuk menyusun volume sesi; kalender tanpa target tetap draf.':'Tanpa target: generator memakai dosis contoh awal.'):!base?'Isi volume sesi pembanding yang sudah ditinjau.':target>base?'Target lebih besar dari volume pembanding: generator tidak menaikkannya.':special?'Cadangan '+special+' m akan tetap belum dialokasikan hingga pelatih menetapkan repetisi/jarak blok khusus.':'Generator membagi anggaran meter ke latihan ringan/teknik yang ada; tinjau kembali alokasi waktu dan pemulihan.';
+ h.textContent=!target?(trainingDraft?.level==='performance'?'Isi target dan pembanding jika memakai mode manual; tanpa volume sesi tetap draf.':'Tanpa target: sesi tetap draf tanpa target meter.'):!base?'Isi volume sesi pembanding yang sudah ditinjau.':target>base?'Target lebih besar dari volume pembanding: generator tidak menaikkannya.':special?'Cadangan '+special+' m akan tetap belum dialokasikan hingga pelatih menetapkan repetisi/jarak blok khusus.':'Generator membagi anggaran meter ke latihan ringan/teknik yang ada; tinjau kembali alokasi waktu dan pemulihan.';
 }
 function trainingBudgetSummary(p){let t=trainingTotals(p.sets),m=trainingBudgetValues(p.generator_meta);if(!m.target)return '';let high=Object.entries(t.zones).filter(([k])=>TRAINING_HIGH.includes(k)).reduce((a,[,v])=>a+v,0),delta=m.target-t.meters,unverified=p.sets.filter(r=>trainingSetDistance(r)&&!trainingTargetCS(r)).length,warnings=p.sets.filter(r=>trainingNum(r.minutes)&&trainingKnownSeconds(r)>Number(r.minutes)*60).length;return '<div class="tr-budget-result"><div><small>Target ditinjau pelatih</small><b>'+trainingFormatM(m.target)+'</b></div><div><small>Terhitung di tabel</small><b>'+trainingFormatM(t.meters)+'</b></div><div><small>'+(delta>=0?'Selisih target':'Melebihi target')+'</small><b>'+trainingFormatM(Math.abs(delta))+'</b></div>'+(m.special?'<div><small>Zona khusus: dirinci / cadangan</small><b>'+trainingFormatM(high)+' / '+trainingFormatM(m.special)+'</b></div>':'')+'<p>Target adalah anggaran rencana, bukan kewajiban untuk dituntaskan. Alokasi dan respons atlet tetap ditinjau pelatih.</p>'+(warnings?'<p class="tr-review">'+warnings+' baris: alokasi waktu lebih pendek dari target/jeda diketahui. Tinjau rincian.</p>':'')+(unverified?'<p class="tr-review">'+unverified+' set berjarak belum memiliki perkiraan/target waktu per repetisi. Total durasi renang dan jeda belum dapat diverifikasi dari tabel ini; alokasi menit bukan waktu renang aktual.</p>':'')+'</div>'}
 function trainingZoneSummary(p){let t=trainingTotals(p.sets),keys=Object.keys(TRAINING_ZONES).filter(k=>p.sets.some(r=>r.zone===k));return '<div class="tr-zone-result"><h3>Distribusi volume dan intensitas</h3><div class="tr-zone-list">'+keys.map(k=>{let m=t.zones[k]||0,pct=t.meters?m/t.meters*100:0,pending=TRAINING_HIGH.includes(k)&&p.sets.some(r=>r.zone===k&&(!trainingSetDistance(r)||!trainingHasInterval(r)||!(r.target||trainingTargetCS(r))));return '<div class="tr-zone-item"><div>'+trainingZoneChip(k)+' <strong>'+esc(TR_INTENSITY[k][0])+'</strong></div><div><b>'+(pending&&!m?'Perlu tinjau':trainingFormatM(m))+'</b> <small>'+(pending&&!m?'Belum ditetapkan':pct.toFixed(1)+'%')+'</small></div><div class="tr-zone-track"><i class="zone-'+k+'" style="width:'+Math.min(100,pct)+'%"></i></div><small>'+esc(TR_INTENSITY[k][1])+'</small></div>'}).join('')+'</div><p class="subtle">Persentase dihitung dari jarak yang sudah dirinci, bukan dari waktu atau beban fisiologis aktual. Catat respons dengan RPE, HR jika tersedia, dan kualitas teknik.</p></div>'}
 function trainingValidateIntensity(r){for(let k of ['rpe_target','rpe_actual'])if(r[k]!=null&&(typeof r[k]!=='number'||Number.isNaN(trainingRPE(r[k]))))throw Error('RPE harus dalam skala 0–10.');if(r.hr_observed!=null&&(!Number.isInteger(r.hr_observed)||r.hr_observed<1||r.hr_observed>300))throw Error('Masukkan HR terukur dalam bpm.')}
 function trainingKnownSeconds(r){let reps=trainingNum(r.reps)||0,t=trainingTargetCS(r)||0,rest=trainingNum(r.rest_seconds)||0,send=trainingNum(r.sendoff_seconds)||0;if(!reps)return 0;return r.mode==='manual'&&send?(reps-1)*send+t/100:reps*t/100+(['rest','sendoff'].includes(r.mode)?(reps-1)*rest:0)}
 function trainingValidateBudgetReady(a){let m=trainingBudgetValues(a.p_generator),t=trainingTotals(a.p_sets);if(m.target&&a.p_status==='ready'){let high=Object.entries(t.zones).filter(([k])=>TRAINING_HIGH.includes(k)).reduce((n,[,v])=>n+v,0);if(a.p_sets.some(r=>trainingNum(r.minutes)&&trainingKnownSeconds(r)>Number(r.minutes)*60))throw Error('Alokasi waktu lebih pendek dari target renang dan rest yang diketahui. Tinjau waktu atau dosis, jangan mempersingkat pemulihan secara otomatis.');if(t.meters>m.target||high>m.special)throw Error('Volume terukur melebihi anggaran yang telah ditinjau. Periksa rincian dan target.');}}
+
+/* V2.15 — reusable coach-reviewed reference, scoped to class, course, duration and event.
+   No adult-elite mileage or automatic load increase is used. Data generated remains draft.
+   Reference profiles are browser-local; saved workouts and target metadata remain cloud records. */
+const TR_SMART_EVENTS={mixed:'Umum / multi nomor',sprint:'Sprint (50–100 m)',middle:'Jarak menengah (200–400 m)',distance:'Jarak jauh (800–1500 m)'};
+const TR_SMART_PHASES=['general','specific','race','taper','recovery','skill'];
+let trSmartCache=new Map();
+function trSmartEventFromNotes(notes){let hit=Object.keys(TR_SMART_EVENTS).find(k=>String(notes||'').includes('Spesialisasi: '+TR_SMART_EVENTS[k]+'.'));return hit||'mixed'}
+function trSmartScope(prefix){
+ let val=id=>$(id)?.value||'',single=prefix==='tr';
+ return {branch_id:val(prefix+'Branch'),plan_id:val(prefix+'Plan')||null,level:val(prefix+'Level'),pool:Number(val(prefix+'Pool')),duration:Number(val(prefix+'Duration')),stroke:val(single?'trMainStroke':'tpStroke'),event:val(prefix+'Event')||'mixed'};
+}
+function trSmartScopeOK(s){return !!s?.branch_id&&['advanced','performance'].includes(s.level)&&[12,25,50].includes(s.pool)&&TR_GENERATOR_DURATIONS.includes(s.duration)&&TRAINING_MAIN_STROKES.includes(s.stroke)&&!!TR_SMART_EVENTS[s.event]}
+function trSmartKey(s){let account=typeof session!=='undefined'&&session?.user?.id||'local';let project=typeof BASE!=='undefined'?BASE:'';return 'tsc_v215_volume:'+JSON.stringify([project,account,s.branch_id,s.plan_id||null,s.level,s.pool,s.duration,s.stroke,s.event])}
+function trSmartBlank(){return {weekly:0,phases:Object.fromEntries(TR_SMART_PHASES.map(k=>[k,{target:0,reviewed:0,special:0}]))}}
+function trSmartValidateProfile(p,s){
+ if(!trSmartScopeOK(s)||!p||!p.phases||!Number.isInteger(p.weekly)||p.weekly<1||p.weekly>150000)throw Error('Isi batas volume mingguan yang sudah ditinjau pelatih.');
+ let any=false;
+ for(let phase of TR_SMART_PHASES){
+  let a=p.phases[phase]||{},t=a.target||0,r=a.reviewed||0,h=a.special||0;
+  if([t,r,h].some(n=>!Number.isInteger(n)||n<0||n>30000))throw Error('Isi acuan '+TRAINING_PHASES[phase]+' dengan meter bilangan bulat.');
+  if(!t){if(r||h)throw Error('Isi target fase '+TRAINING_PHASES[phase]+' atau kosongkan ketiga kolomnya.');continue}
+  any=true;
+  if(!r||t>r||t>p.weekly)throw Error('Target '+TRAINING_PHASES[phase]+' tidak boleh melampaui pembanding atau batas mingguan yang ditinjau.');
+  if(t%s.pool||h%s.pool||h>=t)throw Error('Target/cadangan '+TRAINING_PHASES[phase]+' harus kelipatan panjang kolam; cadangan lebih kecil dari target.');
+  if(h&&!trainingGeneratorZones(s.level,phase).some(z=>TRAINING_HIGH.includes(z)))throw Error('Tidak ada zona khusus pada fase '+TRAINING_PHASES[phase]+'.');
+ }
+ if(!any)throw Error('Isi sekurangnya satu acuan fase yang telah ditinjau.');
+ return p;
+}
+function trSmartLoad(s){
+ if(!trSmartScopeOK(s))return null;
+ let key=trSmartKey(s),p=trSmartCache.get(key)||null;
+ try{let raw=localStorage.getItem(key);if(raw)p=JSON.parse(raw)}catch{}
+ if(!p)return null;
+ try{return trSmartValidateProfile(p,s)}catch{return null}
+}
+function trSmartSaveProfile(s,p){trSmartValidateProfile(p,s);let key=trSmartKey(s);trSmartCache.set(key,p);try{localStorage.setItem(key,JSON.stringify(p));return true}catch{return false}}
+function trSmartEditor(prefix){
+ let s=trSmartScope(prefix);
+ if(!trSmartScopeOK(s))return s.level==='beginner'?'<div class="tr-smart-caption">Pemula: susunan teknik dan waktu, tanpa peningkatan jarak otomatis.</div>':'<div class="tr-smart-caption">Pilih cabang, tingkat dan kolam untuk menggunakan acuan fase.</div>';
+ let old=trSmartLoad(s),p=old||trSmartBlank();
+ let inpSmart=(phase,k,v,label)=>'<input aria-label="'+esc(label+' '+TRAINING_PHASES[phase])+'" id="'+prefix+'Ref_'+phase+'_'+k+'" type="number" min="0" max="30000" step="1" value="'+(v||'')+'" placeholder="—">';
+ return '<section class="tr-smart-box"><div class="tr-smart-heading"><div><h3>Acuan volume otomatis</h3><small>'+esc(s.plan_id?pname(s.plan_id):'Semua kelompok pada tingkat ini')+' · '+s.pool+' m · '+s.duration+' menit · '+esc(TR_SMART_EVENTS[s.event])+'</small></div><span class="pill '+(old?'':'amber')+'">'+(old?'Acuan tersedia':'Belum ada acuan')+'</span></div>'+
+ '<p>'+(old?'Generator memakai acuan tersimpan sesuai fase. Anda tidak perlu memasukkan meter tiap sesi.':'Tetapkan acuan sekali atau ambil data dari sesi siap sebelumnya. Tanpa acuan, kalender tetap berupa draf tanpa target meter.')+'</p>'+
+ '<details '+(old?'':'open')+'><summary>Atur acuan fase / ambil dari riwayat</summary><p>Isi target tiap fase sesuai rencana pelatih, maksimum volume pembanding sesi sebanding, serta batas mingguan yang sudah ditinjau. Kolom cadangan hanya untuk blok khusus yang masih perlu dirinci; tidak ada angka standar elite yang diisikan otomatis.</p>'+
+ '<div class="tr-smart-table"><table><thead><tr><th>Fase</th><th>Target (m)</th><th>Pembanding (m)</th><th>Cadangan khusus (m)</th></tr></thead><tbody>'+TR_SMART_PHASES.map(k=>{let a=p.phases[k];return '<tr><th>'+esc(TRAINING_PHASES[k])+'</th><td>'+inpSmart(k,'target',a.target,'Target')+'</td><td>'+inpSmart(k,'reviewed',a.reviewed,'Pembanding')+'</td><td>'+(trainingGeneratorZones(s.level,k).some(z=>TRAINING_HIGH.includes(z))?inpSmart(k,'special',a.special,'Cadangan khusus'):'—')+'</td></tr>'}).join('')+'</tbody></table></div>'+
+ field('Batas volume mingguan yang ditinjau (meter)','<input aria-label="Batas volume mingguan yang ditinjau" type="number" id="'+prefix+'RefWeekly" min="1" max="150000" value="'+(p.weekly||'')+'" placeholder="Isi acuan mingguan kelompok">')+
+ '<label class="tr-smart-check"><input type="checkbox" id="'+prefix+'RefConfirm"> Pelatih telah meninjau kesesuaian acuan terhadap kelompok, kesiapan, pemulihan dan frekuensi latihan.</label><div class="actions"><button type="button" class="small" onclick="trSmartPrefill(\''+prefix+'\')">Ambil dari sesi siap</button><button type="button" class="small primary" onclick="trSmartSave(\''+prefix+'\')">Simpan acuan</button></div><small id="'+prefix+'RefMessage">Acuan tersimpan di browser ini, menurut akun dan kelompok. Sesi yang disimpan tetap masuk ke database. Mode samaran dapat menghapus acuan setelah ditutup.</small></details></section>';
+}
+function trSmartRender(prefix){let el=$(prefix+'Smart');if(el){el.dataset.scope=trSmartKey(trSmartScope(prefix));el.innerHTML=trSmartEditor(prefix)}}
+function trSmartSave(prefix){try{
+ let s=trSmartScope(prefix),p=trSmartBlank(),v=id=>Number($(id)?.value||0);
+ if(!$(prefix+'RefConfirm')?.checked)throw Error('Konfirmasikan tinjauan pelatih sebelum menyimpan acuan.');
+ p.weekly=v(prefix+'RefWeekly');
+ for(let k of TR_SMART_PHASES)for(let j of ['target','reviewed','special'])p.phases[k][j]=v(prefix+'Ref_'+k+'_'+j);
+ let saved=trSmartSaveProfile(s,p);trSmartRender(prefix);
+ if(prefix==='tp')trPeriodDirty();else trainingBudgetChanged();
+ toast(saved?'Acuan volume disimpan pada browser ini.':'Acuan tersedia selama halaman ini terbuka; browser tidak mengizinkan penyimpanan.');
+ }catch(e){fail(e)}}
+function trSmartGroupMatch(r,s){return r.branch_id===s.branch_id&&(r.plan_id||null)===(s.plan_id||null)&&r.level===s.level}
+function trSmartHistory(s,phase,date,data){
+ if(!trSmartScopeOK(s)||!validISODate(date))return [];
+ return (data.training_sessions||[]).filter(r=>trSmartGroupMatch(r,s)&&r.status==='ready'&&r.phase===phase&&r.session_date<date&&validISODate(r.session_date)&&trDateDiff(r.session_date,date)<=90&&r.pool_length===s.pool&&r.generator_meta?.duration===s.duration&&r.main_stroke===s.stroke&&trSmartEventFromNotes(r.notes)===s.event&&r.coach_id&&r.sets?.length)
+ .map(r=>{let t=trainingTotals(r.sets),h=Object.entries(t.zones).filter(([k])=>TRAINING_HIGH.includes(k)).reduce((sum,[k,n])=>sum+n,0);return {date:r.session_date,target:t.meters,reviewed:t.meters,special:h}})
+ .filter(r=>r.target>0&&r.target<=30000&&r.target%s.pool===0&&r.special%s.pool===0&&r.special<r.target).sort((a,b)=>b.date.localeCompare(a.date));
+}
+function trSmartPrefill(prefix){try{
+ let s=trSmartScope(prefix),date=$(prefix==='tp'?'tpStart':'trDate')?.value||dateNow(),filled=0;
+ for(let phase of TR_SMART_PHASES){
+  let hist=trSmartHistory(s,phase,date,db),row=hist[0];if(!row)continue;
+  let controls=['target','reviewed','special'].map(k=>$(prefix+'Ref_'+phase+'_'+k));if(controls.some(x=>x?.value))continue;
+  ['target','reviewed','special'].forEach((k,i)=>{if(controls[i]&&row[k])controls[i].value=row[k]});filled++;
+ }
+ let msg=$(prefix+'RefMessage');if(msg)msg.textContent=filled?filled+' fase diisi dari program siap 90 hari terakhir (rencana, bukan bukti seluruh jarak telah dijalani). Tinjau acuan, isi batas mingguan, lalu simpan.':'Tidak ada sesi siap yang cocok atau kolom sudah terisi. Riwayat tidak diambil dari kelompok, kolam, durasi atau spesialisasi lain.';
+ }catch(e){fail(e)}}
+function trSmartVolume(p,phase,energy){let a=p?.phases?.[phase];if(!a?.target)return {target:0,reviewed:0,special:0};let special=TRAINING_HIGH.includes(energy)?a.special:0;if(TRAINING_HIGH.includes(energy)&&!special)return {target:0,reviewed:0,special:0};return {target:a.target,reviewed:a.reviewed,special}}
+function trSmartWeeklyUsed(data,s,date,exclude=''){
+ let start=trWeekStart(date),end=trDayAdd(start,6),sum=0,unknown=0;
+ for(let r of data.training_sessions||[]){
+  if(r.id===exclude||r.branch_id!==s.branch_id||r.level!==s.level||(r.plan_id&&s.plan_id&&r.plan_id!==s.plan_id)||r.session_date<start||r.session_date>end)continue;
+  let t=trainingTotals(r.sets);if(trainingNeedsVolume(r)||(!t.meters&&!r.generator_meta?.volume_target_m)){unknown++;continue}
+  sum+=Math.max(t.meters,r.generator_meta?.volume_target_m||0);
+ }
+ return {sum,unknown};
+}
+function trSmartPick(s,p,phase,energy,date,data,added=0,exclude=''){
+ let v=trSmartVolume(p,phase,energy);
+ if(!v.target)return {volume:v,reason:!p?'Belum ada acuan kelompok.':TRAINING_HIGH.includes(energy)&&p.phases?.[phase]?.target?'Cadangan fase zona khusus belum ditinjau.':'Acuan fase belum diisi.'};
+ let used=trSmartWeeklyUsed(data,s,date,exclude);
+ if(used.unknown)return {volume:{target:0,reviewed:0,special:0},reason:'Ada sesi lain pada minggu ini tanpa target volume. Tinjau rencana mingguan.'};
+ if(used.sum+added+v.target>p.weekly)return {volume:{target:0,reviewed:0,special:0},reason:'Target akan melampaui batas mingguan yang ditinjau. Sesi dibiarkan tanpa target.'};
+ return {volume:v,reason:'Acuan fase kelompok · batas mingguan '+trainingFormatM(p.weekly)+'.'};
+}
+function trSmartSafeGenerate(input){
+ // When the volume cannot be reconciled with the draft's fixed intervals, leave a scaffold
+ // rather than remove recovery or present an infeasible schedule as a measured plan.
+ let g;
+ try{g=trainingGeneratePlan(input)}catch(e){
+  if(!input.volume?.target||!/(Volume terukur terlalu kecil|Volume melebihi kapasitas pembagian)/.test(e.message))throw e;
+  return {gen:trainingGeneratePlan({...input,volume:{target:0,reviewed:0,special:0}}),reason:e.message+' Sesi dibiarkan tanpa target.'}
+ }
+ if(input.volume?.target&&g.sets.some(r=>trainingNum(r.minutes)&&trainingKnownSeconds(r)>Number(r.minutes)*60)){
+  return {gen:trainingGeneratePlan({...input,volume:{target:0,reviewed:0,special:0}}),reason:'Jeda tercatat saja sudah melampaui alokasi salah satu set. Tinjau acuan/durasi; sistem tidak mempersingkat pemulihan otomatis.'}
+ }
+ return {gen:g,reason:''};
+}
+
+function trSmartRenderIfChanged(prefix){let el=$(prefix+'Smart');if(!el)return;let key=trSmartKey(trSmartScope(prefix));if(el.dataset.scope!==key){if(prefix==='tr'&&el.dataset.scope&&$('trAutoManual'))$('trAutoManual').checked=false;el.dataset.scope=key;trSmartRender(prefix)}}
+function trSmartScopeChanged(prefix){trSmartRenderIfChanged(prefix);if(prefix==='tp')trPeriodDirty();else trainingBudgetChanged()}
